@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="en" data-bs-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Binance Futures Testnet Bot</title>
+  <link
+    href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
+    rel="stylesheet"
+  />
+  <style>
+    body { background-color: #0d1117; }
+    .card { border-color: #30363d; background-color: #161b22; }
+    .card-header { border-color: #30363d; background-color: #1c2128; }
+    .form-control, .form-select {
+      background-color: #0d1117;
+      border-color: #30363d;
+      color: #e6edf3;
+    }
+    .form-control:focus, .form-select:focus {
+      background-color: #0d1117;
+      border-color: #f0b90b;
+      color: #e6edf3;
+      box-shadow: 0 0 0 0.2rem rgba(240,185,11,.2);
+    }
+    .form-label { color: #8b949e; font-size: .85rem; text-transform: uppercase; letter-spacing: .04em; }
+    .btn-primary { background-color: #f0b90b; border-color: #f0b90b; color: #000; font-weight: 600; }
+    .btn-primary:hover { background-color: #d4a009; border-color: #d4a009; color: #000; }
+    .btn-primary:disabled { background-color: #f0b90b; border-color: #f0b90b; opacity: .6; }
+    #log-output {
+      background-color: #010409;
+      color: #3fb950;
+      font-size: .75rem;
+      max-height: 300px;
+      overflow-y: auto;
+      white-space: pre-wrap;
+      word-break: break-all;
+    }
+    .log-error { color: #f85149; }
+    .log-warn  { color: #d29922; }
+    .order-table th { color: #8b949e; font-weight: 500; width: 40%; }
+    .order-table td { color: #e6edf3; }
+    .badge-status-new      { background-color: #1f6feb; }
+    .badge-status-filled   { background-color: #238636; }
+    .badge-status-canceled { background-color: #6e7681; }
+    .badge-status-other    { background-color: #9e6a03; }
+  </style>
+</head>
+<body>
+  <div class="container py-5" style="max-width: 700px;">
+
+    <!-- Header -->
+    <div class="d-flex align-items-center mb-4 gap-3">
+      <img
+        src="https://bin.bnbstatic.com/static/images/common/favicon.ico"
+        width="32" height="32" alt=""
+        onerror="this.style.display='none'"
+      />
+      <div>
+        <h4 class="mb-0 fw-bold text-warning">Binance Futures Testnet</h4>
+        <small class="text-secondary">Trading Bot — Web UI</small>
+      </div>
+      <span class="badge bg-secondary ms-auto">USDT-M Perpetuals</span>
+    </div>
+
+    <!-- Order Form -->
+    <div class="card mb-4">
+      <div class="card-header fw-semibold">Place Order</div>
+      <div class="card-body">
+        <form id="order-form" novalidate>
+
+          <div class="row g-3 mb-3">
+            <div class="col-7">
+              <label class="form-label" for="symbol">Symbol</label>
+              <input id="symbol" type="text" class="form-control"
+                     value="BTCUSDT" placeholder="e.g. BTCUSDT" autocomplete="off" />
+            </div>
+            <div class="col-5">
+              <label class="form-label" for="side">Side</label>
+              <select id="side" class="form-select">
+                <option value="BUY">BUY</option>
+                <option value="SELL">SELL</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="row g-3 mb-3">
+            <div class="col-6">
+              <label class="form-label" for="type">Order Type</label>
+              <select id="type" class="form-select">
+                <option value="MARKET">MARKET</option>
+                <option value="LIMIT">LIMIT</option>
+                <option value="TWAP">TWAP (bonus)</option>
+              </select>
+            </div>
+            <div class="col-6">
+              <label class="form-label" for="quantity">Quantity</label>
+              <input id="quantity" type="number" class="form-control"
+                     step="any" min="0" placeholder="e.g. 0.002" />
+            </div>
+          </div>
+
+          <!-- LIMIT price -->
+          <div id="price-group" class="mb-3" style="display:none;">
+            <label class="form-label" for="price">Limit Price (USDT)</label>
+            <input id="price" type="number" class="form-control"
+                   step="any" min="0" placeholder="e.g. 90000" />
+          </div>
+
+          <!-- TWAP settings -->
+          <div id="twap-group" class="mb-3" style="display:none;">
+            <div class="row g-3">
+              <div class="col-6">
+                <label class="form-label" for="slices">Slices</label>
+                <input id="slices" type="number" class="form-control"
+                       min="1" step="1" value="3" />
+              </div>
+              <div class="col-6">
+                <label class="form-label" for="interval">Interval (seconds)</label>
+                <input id="interval" type="number" class="form-control"
+                       min="0" step="any" value="5" />
+              </div>
+            </div>
+            <div class="mt-2 text-secondary" style="font-size:.8rem;">
+              Total quantity will be split equally across slices. May take a while.
+            </div>
+          </div>
+
+          <div id="form-error" class="alert alert-danger py-2 d-none"></div>
+
+          <button id="submit-btn" type="submit" class="btn btn-primary w-100">
+            Place Order
+          </button>
+        </form>
+      </div>
+    </div>
+
+    <!-- Result -->
+    <div id="result-card" class="card mb-4 d-none">
+      <div class="card-header d-flex align-items-center justify-content-between">
+        <span class="fw-semibold">Order Result</span>
+        <span id="result-badge" class="badge"></span>
+      </div>
+      <div id="result-body" class="card-body"></div>
+    </div>
+
+    <!-- Logs -->
+    <div class="card">
+      <div class="card-header d-flex align-items-center justify-content-between">
+        <span class="fw-semibold">Recent Logs</span>
+        <button class="btn btn-sm btn-outline-secondary" onclick="loadLogs()">Refresh</button>
+      </div>
+      <div class="card-body p-0">
+        <pre id="log-output" class="p-3 m-0 rounded-bottom">Loading…</pre>
+      </div>
+    </div>
+
+  </div><!-- /container -->
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script>
+    // ---------- show/hide fields based on order type ----------
+    const typeEl = document.getElementById("type");
+
+    function updateFields() {
+      const t = typeEl.value;
+      document.getElementById("price-group").style.display = t === "LIMIT" ? "" : "none";
+      document.getElementById("twap-group").style.display  = t === "TWAP"  ? "" : "none";
+    }
+
+    typeEl.addEventListener("change", updateFields);
+    updateFields();
+
+    // ---------- form submit ----------
+    document.getElementById("order-form").addEventListener("submit", async function (e) {
+      e.preventDefault();
+
+      const btn      = document.getElementById("submit-btn");
+      const errEl    = document.getElementById("form-error");
+      const type     = typeEl.value;
+
+      errEl.classList.add("d-none");
+      btn.disabled = true;
+      btn.textContent = type === "TWAP" ? "Placing… (TWAP may take a while)" : "Placing…";
+
+      const body = {
+        symbol:   document.getElementById("symbol").value.trim().toUpperCase(),
+        side:     document.getElementById("side").value,
+        type:     type,
+        quantity: document.getElementById("quantity").value,
+      };
+      if (type === "LIMIT") {
+        body.price = document.getElementById("price").value;
+      }
+      if (type === "TWAP") {
+        body.slices   = parseInt(document.getElementById("slices").value, 10);
+        body.interval = parseFloat(document.getElementById("interval").value);
+      }
+
+      try {
+        const resp = await fetch("/place_order", {
+          method:  "POST",
+          headers: { "Content-Type": "application/json" },
+          body:    JSON.stringify(body),
+        });
+        const data = await resp.json();
+        renderResult(data);
+      } catch (err) {
+        renderResult({ ok: false, error: "Network error: " + err.message });
+      }
+
+      btn.disabled = false;
+      btn.textContent = "Place Order";
+    });
+
+    // ---------- result rendering ----------
+    function statusBadgeClass(status) {
+      if (!status) return "badge-status-other";
+      const s = status.toUpperCase();
+      if (s === "FILLED")   return "badge-status-filled";
+      if (s === "NEW")      return "badge-status-new";
+      if (s === "CANCELED") return "badge-status-canceled";
+      return "badge-status-other";
+    }
+
+    function orderTableHTML(order, label) {
+      const avgPrice =
+        order.avgPrice && order.avgPrice !== "0.00" && order.avgPrice !== "0"
+          ? order.avgPrice
+          : (order.price && order.price !== "0.00" ? order.price : "—");
+
+      const labelRow = label
+        ? `<tr><td colspan="2" class="text-secondary fw-semibold pb-1 pt-2">${label}</td></tr>`
+        : "";
+
+      return `
+        <table class="table table-sm table-borderless order-table mb-3">
+          <tbody>
+            ${labelRow}
+            <tr><th>Order ID</th><td>${order.orderId ?? "—"}</td></tr>
+            <tr><th>Status</th>
+              <td><span class="badge ${statusBadgeClass(order.status)}">${order.status ?? "—"}</span></td>
+            </tr>
+            <tr><th>Symbol</th><td>${order.symbol ?? "—"}</td></tr>
+            <tr><th>Side</th><td>${order.side ?? "—"}</td></tr>
+            <tr><th>Type</th><td>${order.origType ?? order.type ?? "—"}</td></tr>
+            <tr><th>Executed Qty</th><td>${order.executedQty ?? "—"}</td></tr>
+            <tr><th>Avg Price</th><td>${avgPrice}</td></tr>
+          </tbody>
+        </table>`;
+    }
+
+    function renderResult(data) {
+      const card   = document.getElementById("result-card");
+      const body   = document.getElementById("result-body");
+      const badge  = document.getElementById("result-badge");
+
+      card.classList.remove("d-none");
+
+      if (!data.ok) {
+        badge.className = "badge bg-danger";
+        badge.textContent = "Failed";
+        body.innerHTML = `
+          <div class="alert alert-danger mb-0">
+            <strong>Error:</strong> ${escHtml(data.error)}
+            ${data.code ? `<br/><small class="text-secondary">API code: ${data.code}</small>` : ""}
+          </div>`;
+      } else {
+        const orders = data.orders || [];
+        badge.className = "badge bg-success";
+        badge.textContent = orders.length > 1
+          ? `${orders.length} slices placed`
+          : "Order placed";
+
+        const isTwap = orders.length > 1;
+        body.innerHTML = orders
+          .map((o, i) => orderTableHTML(o, isTwap ? `Slice ${i + 1} / ${orders.length}` : null))
+          .join('<hr class="border-secondary my-1"/>');
+
+        loadLogs();
+      }
+
+      card.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
+
+    // ---------- logs ----------
+    async function loadLogs() {
+      try {
+        const resp  = await fetch("/logs");
+        const data  = await resp.json();
+        const lines = data.lines || [];
+
+        const html = lines.map(line => {
+          const safe = escHtml(line);
+          if (line.includes("[ERROR"))   return `<span class="log-error">${safe}</span>`;
+          if (line.includes("[WARNING")) return `<span class="log-warn">${safe}</span>`;
+          return safe;
+        }).join("\n");
+
+        const el = document.getElementById("log-output");
+        el.innerHTML = html || "No log entries yet.";
+        el.scrollTop = el.scrollHeight;
+      } catch {
+        document.getElementById("log-output").textContent = "Failed to load logs.";
+      }
+    }
+
+    function escHtml(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    document.addEventListener("DOMContentLoaded", loadLogs);
+  </script>
+</body>
+</html>
